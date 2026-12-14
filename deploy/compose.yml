@@ -1,0 +1,18 @@
+# One container behind the host's reverse proxy. Run from the repo root:
+#   docker compose -f deploy/compose.yml up -d --build
+# Reads ../.env (see .env.example); the database lives in the named volume.
+name: poteto
+services:
+  app:
+    build: ..
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      PORT: "8811"
+      DB_PATH: /app/data/poteto.db
+    ports:
+      - "127.0.0.1:${POTETO_PORT:-7715}:8811"
+    volumes:
+      - data:/app/data
+volumes:
+  data:

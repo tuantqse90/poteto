@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Poteto AI Trading</title>
+  <meta name="description" content="Ask before you buy. Poteto checks a Solana token on CoinGecko, shows every check, and lines up the swap for your own wallet.">
+  <meta name="theme-color" content="#FBFAFF">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css?v=p8">
+</head>
+<body>
+  <div class="bg" aria-hidden="true"><i></i><i></i></div>
+
+  <header class="top">
+    <a class="brand" href="/" id="brand" aria-label="Poteto, home"><span id="brandPotato"></span>poteto</a>
+    <div class="top-r">
+      <span class="tb asks" id="asks" hidden></span>
+      <button class="tb" id="shareBtn" type="button" hidden><span class="ic" data-i="share"></span><span class="lbl">Share</span></button>
+      <button class="tb" id="chatsBtn" type="button"><span class="ic" data-i="chats"></span><span class="lbl">Chats</span></button>
+      <button class="tb dark" id="newBtn" type="button" hidden><span class="ic" data-i="plus"></span><span class="lbl">New chat</span></button>
+    </div>
+  </header>
+
+  <main class="home" id="home">
+    <div class="hero">
+      <div class="stage">
+        <div class="orbit" id="orbit"></div>
+        <div class="mascot" id="heroPotato" title="Poteto"></div>
+      </div>
+      <h1>Ask before <em>you buy.</em></h1>
+      <form class="ask" id="askHome">
+        <textarea id="qHome" rows="1" placeholder="Paste a Solana token or ask about one" autocomplete="off" aria-label="Your question"></textarea>
+        <button type="submit" class="send" aria-label="Ask"><span data-i="up"></span></button>
+      </form>
+      <div class="cats" id="cats" role="tablist"></div>
+      <div class="sugs" id="sugs"></div>
+      <a class="credit" href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Data by CoinGecko</a>
+    </div>
+  </main>
+
+  <main class="chat" id="chat" hidden>
+    <div class="cols solo" id="cols">
+      <section class="talk">
+        <div class="scroller" id="scroller">
+          <div class="thread" id="thread"></div>
+        </div>
+        <div class="dock">
+          <button type="button" class="peek" id="peek" hidden></button>
+          <form class="ask" id="askChat">
+            <span class="av" id="dockPotato"></span>
+            <textarea id="qChat" rows="1" placeholder="Ask a follow-up or paste another token" autocomplete="off" aria-label="Your question"></textarea>
+            <button type="submit" class="send" aria-label="Ask"><span data-i="up"></span></button>
+          </form>
+          <a class="credit" href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Data by CoinGecko</a>
+        </div>
+      </section>
+      <aside class="board" id="board" aria-label="Token check"></aside>
+    </div>
+  </main>
+
+  <script type="module" src="/app.js?v=p8"></script>
+</body>
+</html>
