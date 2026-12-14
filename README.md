@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://poteto.189-31-40-205.sslip.io"><img src="docs/screens/home.png" alt="Poteto: ask before you buy" width="100%"></a>
+  <a href="https://poteto.nerfdev.com"><img src="docs/screens/home.png" alt="Poteto: ask before you buy" width="100%"></a>
 </p>
 
 <h1 align="center">Poteto AI Trading</h1>
@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://poteto.189-31-40-205.sslip.io"><b>Live app</b></a>
+  <a href="https://poteto.nerfdev.com"><b>Live app</b></a>
   &nbsp;&nbsp;&nbsp;&nbsp;
   <a href="docs/poteto-demo.mp4"><b>Demo video</b></a>
   &nbsp;&nbsp;&nbsp;&nbsp;
