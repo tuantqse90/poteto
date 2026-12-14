@@ -53,6 +53,11 @@ describe("pre-buy check", () => {
     expect(verdictOf(checkLines([pool({ liquidityUsd: 5_000 })], info(), NOW))).toMatchObject({ level: "warn", label: "Be careful", fail: 1 });
     expect(verdictOf(checkLines([pool({ liquidityUsd: 50_000, volumeUsd: { ...zero, h24: 10_000 } })], info({ holders: 500 }), NOW))).toMatchObject({ level: "warn", warn: 3, fail: 0 });
     expect(verdictOf(checkLines([pool({ liquidityUsd: 5_000, createdAt: NOW - 3_600_000 })], info(), NOW))).toMatchObject({ level: "bad", label: "High risk", fail: 2 });
+    // four passes and five lines with no figure: nothing failed, but too little is known to say it checks out
+    const thin = checkLines([pool()], info(), NOW).map((l, i) => (i < 4 ? l : { ...l, level: "unknown" as const }));
+    expect(thin.every((l) => l.level === "ok" || l.level === "unknown")).toBe(true);
+    expect(verdictOf(thin)).toMatchObject({ level: "warn", label: "Be careful", pass: 4, fail: 0, unknown: 5 });
+    expect(verdictOf(thin.map((l, i) => (i === 4 ? { ...l, level: "ok" as const } : l)))).toMatchObject({ level: "ok", pass: 5, unknown: 4 });
     const honey = checkLines([pool()], info({ honeypot: true }), NOW);
     expect(by(honey, "honeypot").value).toBe("Reported");
     expect(verdictOf(honey)).toMatchObject({ level: "bad", fail: 1 });
@@ -62,7 +67,7 @@ describe("pre-buy check", () => {
     const noInfo = checkLines([pool()], null, NOW);
     expect(noInfo.filter((l) => l.level === "unknown").map((l) => l.id)).toEqual(["holders", "top10", "mint", "freeze", "honeypot", "score"]);
     expect(by(noInfo, "holders").note).toBe("CoinGecko has no figure");
-    expect(verdictOf(noInfo)).toMatchObject({ level: "ok", pass: 3, unknown: 6 });
+    expect(verdictOf(noInfo)).toMatchObject({ level: "warn", label: "Be careful", pass: 3, unknown: 6 }); // three passes of nine: too little is known
     expect(verdictOf(checkLines([], null, NOW))).toMatchObject({ level: "warn", pass: 0, unknown: 9 });
   });
 

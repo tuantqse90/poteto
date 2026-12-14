@@ -23,6 +23,8 @@ const P = {
   wallet: '<rect x="3" y="6" width="18" height="14" rx="3"/><path d="M3 10h18"/><path d="M16 15h2"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  flip: '<path d="M8 4v16M8 20l-4-4M8 20l4-4M16 20V4M16 4l-4 4M16 4l4 4"/>',
+  sel: '<path d="m8 10 4-4 4 4M8 14l4 4 4-4"/>',
 };
 export const icon = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] ?? ""}</svg>`;
 
@@ -76,6 +78,8 @@ const ADDR = /^(?:[1-9A-HJ-NP-Za-km-z]{2,8}(?:…|\.\.\.)[1-9A-HJ-NP-Za-km-z]{2,
 export function md(text) {
   // a long dash between two clauses reads as a comma; one standing alone in a table cell stays
   // a figure printed to sixteen places is trimmed to four significant digits
+  // a "TL;DR" line standing alone says nothing: the answer already leads
+  text = String(text ?? "").replace(/^[ \t]*(?:#{1,4}[ \t]*)?(?:\*\*)?TL;?DR:?(?:\*\*)?:?[ \t]*$\n?/gim, "");
   text = String(text ?? "").replace(/(?<![\w.])(\d+)\.(\d{7,})(?![\w])/g, (m) => { const n = Number(m); return !Number.isFinite(n) || n === 0 ? m : n >= 1 ? String(+n.toFixed(4)) : n.toFixed(Math.min(20, 3 - Math.floor(Math.log10(n)))); });
   const lines = esc(String(text ?? "").replace(/([\w)%.\]"'*`]) ?— ?(?=[\w("'$*`])/g, "$1, ")).split("\n");
   const out = []; let list = null, olist = null, table = null;

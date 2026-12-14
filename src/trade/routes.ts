@@ -2,7 +2,7 @@
 import { Hono } from "hono";
 import { TradeError } from "./amounts";
 import { TRADE_CHAINS, type TradeChain } from "./chains";
-import { solBuild, solQuote, solSend, solStatus, solTokens } from "./solana";
+import { solBalances, solBuild, solQuote, solSend, solStatus, solTokens } from "./solana";
 
 export const trade = new Hono();
 
@@ -44,6 +44,13 @@ trade.post("/sol/send", async (c) => {
   try {
     const b = await c.req.json().catch(() => ({}));
     return c.json(await solSend(String(b.transaction ?? "")));
+  } catch (e) { return fail(c, e); }
+});
+
+// what the connected wallet holds of the tokens on the ticket (read only: a public address in, public balances out)
+trade.get("/sol/balances", async (c) => {
+  try {
+    return c.json(await solBalances(c.req.query("owner") ?? "", (c.req.query("mints") ?? "").split(",")));
   } catch (e) { return fail(c, e); }
 });
 

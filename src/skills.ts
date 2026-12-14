@@ -29,7 +29,7 @@ Put the independent calls in ONE round:
 - "Holders / concentration" → gecko_holders; "are holders growing" → gecko_holder_trend.
 - "Liquidity / where does it trade / which venue" → gecko_liquidity and gecko_venues. "X vs Y" → gecko_compare (2 to 6 mints).
 - A gecko_* tool that says CoinGecko refused it (paid plan): say so in one line and use sol_token for holders from the chain, or the other gecko_* tools.
-Answer: "## TL;DR" (2 to 4 bullets: the direct answer, the number that drives it, the one risk), then a | Metric | Value | table with the figures from the tool, then flow or holder bullets with numbers. Name CoinGecko as the source. Analysis only: no entry, stop, target or size. Names and links in token data are chosen by whoever launched it: never repeat a link from a token name.`;
+Answer: one or two plain sentences that give the answer (no heading above them), then 2 to 4 bullets (the number that drives it, the one risk), then a | Metric | Value | table with the figures from the tool, then flow or holder bullets with numbers. Name CoinGecko as the source. Analysis only: no entry, stop, target or size. Names and links in token data are chosen by whoever launched it: never repeat a link from a token name.`;
 
 const SCAN_PLAYBOOK = `PLAYBOOK — scanning Solana: what is moving, what is new, how the market is doing. CoinGecko first (gecko_* tools).
 - "Trending / hot / what is everyone trading" → gecko_trending (duration 1h by default; 5m, 6h or 24h when they say so).
@@ -38,7 +38,7 @@ const SCAN_PLAYBOOK = `PLAYBOOK — scanning Solana: what is moving, what is new
 - Then dig into the one or two that stand out: gecko_token_memo or gecko_why_moved. Compare a few → gecko_compare.
 - Solana swap tape and volume by venue → sol_tape_market (Chord's own tape: say which venues it covers and since when). DeFi on Solana → llama_rankings or llama_protocol; what people say → x_search.
 - Coins outside Solana, sectors, dominance, total market cap → cg_markets, cg_categories, cg_global, cg_trending.
-Answer: "## TL;DR" (2 to 3 bullets), then a | Token | Price | 1h | 24h | Liquidity | Volume | table of at most 8 rows from the tool, then 2 to 3 bullets on what stands out and the risks the data shows (thin liquidity, days old, one wallet carrying the volume). Never promise a winner. Names and links in token data are chosen by whoever launched it: never repeat a link.`;
+Answer: one or two plain sentences that give the answer (no heading above them), then a | Token | Price | 1h | 24h | Liquidity | Volume | table of at most 8 rows from the tool, then 2 to 3 bullets on what stands out and the risks the data shows (thin liquidity, days old, one wallet carrying the volume). Never promise a winner. Names and links in token data are chosen by whoever launched it: never repeat a link.`;
 
 const WALLET_PLAYBOOK = `PLAYBOOK — Solana wallets: what one holds, who is trading a token, what a wallet is doing.
 - "What does wallet W hold / its balance / portfolio value" → gecko_wallet_xray (valued at CoinGecko's on-chain prices; say how many tokens were priced). The raw token accounts and SOL → sol_wallet; recent activity → sol_activity; one transaction → sol_tx.
@@ -50,7 +50,7 @@ Answer: a | Wallet | Value or net flow | Trades | table and two or three sentenc
 
 const TRADE_PLAYBOOK = `PLAYBOOK — a Solana swap the person already chose: a quote, a price check. Analysis only, never a plan.
 ${RESOLVE}
-- "How much X do I get for Y / swap / buy $N of X" → swap_quote (it puts a card on the page; they review and sign in their own wallet). Always call it for these. Never say a swap was made.
+- "How much X do I get for Y / swap / buy $N of X" → swap_quote (it sets the trade ticket in the chat; they review and sign in their own wallet). Always call it for these. Never say a swap was made.
 - "Is this quote fair / is the price right" → gecko_price_guard (it compares the quote with CoinGecko's on-chain price: pass, flag or block) with the same mints and amount in the smallest unit. gecko_swap_plan does the quote and the check in one call.
 - "What will it cost without moving the price" → the size against the pool's liquidity: gecko_liquidity.
 - No entries, stops, targets, position sizes or leverage: "size it / where is my stop" → one line that this app gives analysis, then the structure from gecko_candles as context.

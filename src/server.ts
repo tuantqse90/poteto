@@ -102,7 +102,7 @@ app.post("/v1/ask", async (c) => {
 });
 
 app.route("/v1/check", check); // the pre-buy check: nine yes / no lines about a token, each with the CoinGecko figure behind it
-app.route("/v1/trade", trade); // the swap card: Jupiter quote, build, relay, status; the person's own wallet signs
+app.route("/v1/trade", trade); // the trade ticket: Jupiter quote, wallet balances, build, relay, status; the person's own wallet signs
 app.route("/v1/market", market); // Solana market data from CoinGecko: trending, new pools, token, candles, usage
 app.route("/v1/logo", logos); // a token's real picture
 

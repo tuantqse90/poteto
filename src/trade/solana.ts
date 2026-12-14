@@ -1,6 +1,6 @@
 // Solana swaps through Jupiter. The server quotes and builds; the browser wallet signs; the server relays the signed
 // transaction through the app's own Solana RPC, and only a transaction whose message it built itself (no open relay).
-import { VersionedTransaction } from "@solana/web3.js";
+import { PublicKey, VersionedTransaction } from "@solana/web3.js";
 import { createHash, randomUUID } from "node:crypto";
 import { rpc } from "../rpc/solana";
 import { isPubkey } from "../solana/tokens";
@@ -140,10 +140,45 @@ export async function solStatus(sig: string) {
   return { signature: sig, status: s?.confirmationStatus ?? "pending", error: s?.err ? JSON.stringify(s.err) : null };
 }
 
+/** What a wallet holds of a few tokens, for the ticket's balance line and its 25% / 50% / Max buttons. One RPC call:
+ *  the wallet account itself (its SOL) and, for each mint, the wallet's associated token account under the Token and the
+ *  Token-2022 program. An account that does not exist holds nothing; tokens kept outside the associated account are not
+ *  counted. */
+const TOKEN_PROGRAMS = ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"].map((k) => new PublicKey(k));
+const ATA_PROGRAM = new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
+const ataOf = (owner: PublicKey, mint: PublicKey, program: PublicKey) => PublicKey.findProgramAddressSync([owner.toBuffer(), program.toBuffer(), mint.toBuffer()], ATA_PROGRAM)[0].toBase58();
+const held = new Map<string, { at: number; v: any }>();
+export async function solBalances(owner: string, mints: string[]) {
+  if (!isPubkey(owner)) throw new TradeError("wallet must be a Solana address");
+  const list = [...new Set(mints.map((m) => m.trim()).filter(Boolean))].filter((m) => m !== SOL_MAJORS[0]).slice(0, 4);
+  if (list.some((m) => !isPubkey(m))) throw new TradeError("mints must be Solana mint addresses");
+  const key = `${owner}|${list.join(",")}`, hit = held.get(key);
+  if (hit && Date.now() - hit.at < 3_000) return hit.v;
+  const who = new PublicKey(owner);
+  const atas = list.flatMap((m) => TOKEN_PROGRAMS.map((prog) => ataOf(who, new PublicKey(m), prog)));
+  const r = await rpc<{ value: (any | null)[] }>("getMultipleAccounts", [[owner, ...atas], { encoding: "jsonParsed", commitment: "confirmed" }]);
+  const got = r?.value;
+  if (!Array.isArray(got) || got.length !== atas.length + 1) throw new TradeError("the Solana RPC did not answer for this wallet", 502);
+  const lamports = BigInt(got[0]?.lamports ?? 0);
+  const tokens: Record<string, { raw: string; decimals: number; amount: string }> = {};
+  list.forEach((m, i) => {
+    let raw = 0n, decimals = 0;
+    for (const acc of got.slice(1 + i * TOKEN_PROGRAMS.length, 1 + (i + 1) * TOKEN_PROGRAMS.length)) {
+      const info = acc?.data?.parsed?.info, t = info?.tokenAmount;
+      if (info?.mint === m && info?.owner === owner && t && /^\d+$/.test(String(t.amount))) { raw += BigInt(t.amount); decimals = Number(t.decimals) || 0; }
+    }
+    tokens[m] = { raw: raw.toString(), decimals, amount: fromRaw(raw, decimals) };
+  });
+  const v = { owner, sol: { raw: lamports.toString(), decimals: 9, amount: fromRaw(lamports, 9) }, tokens };
+  if (held.size > 500) held.clear();
+  held.set(key, { at: Date.now(), v });
+  return v;
+}
+
 /** For checks only: run the built (unsigned) transaction as the wallet would, without sending it. */
 export async function solSimulate(b64: string) {
   const r = await rpc<{ value: { err: unknown; logs: string[] | null; unitsConsumed?: number } }>("simulateTransaction", [b64, { encoding: "base64", sigVerify: false, replaceRecentBlockhash: true }]);
   return { ok: r.value.err == null, error: r.value.err ? JSON.stringify(r.value.err) : null, units: r.value.unitsConsumed ?? null };
 }
 
-export const _test = { messageHash, built, quotes };
+export const _test = { messageHash, built, quotes, held };

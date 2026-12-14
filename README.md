@@ -32,21 +32,26 @@ Checks out, Be careful or High risk. What needs a look is listed first, with the
 **2. The chat does the research.** It runs lookups you can watch tick in (CoinGecko, GoPlus, Jupiter, a Solana RPC),
 answers with the figures and lists every source.
 
-**3. A buy box.** A Jupiter quote for $10, $25, $100 or your own amount. Your wallet (Phantom, Solflare or Backpack)
-signs. Poteto never holds funds or keys.
+**3. A trade ticket, in the chat.** Buy with USDC or SOL, or sell a quarter, a half or everything the connected wallet
+holds. Jupiter quotes the route; the ticket shows the price impact, the minimum you get and the slippage, and carries
+the check's verdict. Your wallet (Phantom, Solflare or Backpack) signs. Poteto never holds funds or keys.
 
 ![A token checked](docs/screens/check.png)
+
+Or say the trade ("sell 2 million BONK for SOL"). The ticket moves into the answer, already set to it.
+
+![A sale asked for in words](docs/screens/trade.png)
 
 A token that launched four hours ago looks different:
 
 ![A high risk token](docs/screens/risk.png)
 
 Ask for a list ("which tokens are trending and which look safest?") and every token the answer names gets its own
-verdict. Tap one to open its check.
+verdict. Tap one to open its check and its ticket.
 
 <p align="center">
   <img src="docs/screens/list.png" alt="A list answer with a verdict per token" width="72%">
-  <img src="docs/screens/phone.png" alt="The check on a phone" width="20.5%">
+  <img src="docs/screens/phone.png" alt="The trade ticket on a phone" width="20.5%">
 </p>
 
 ### The check
@@ -66,10 +71,11 @@ eighty lines, and `GET /v1/check/:mint` returns it as JSON with a link to each C
 | Sell block | none reported | | reported |
 | CoinGecko trust score | 70 or more | 40 or more | under 40 |
 
-A reported sell block or two failed lines is **High risk**. One failed line or three warnings is **Be careful**.
-Otherwise **Checks out**. A line CoinGecko has no figure for is shown as unknown and never counts as a pass.
+A reported sell block or two failed lines is **High risk**. One failed line, three warnings, or fewer than five
+passing lines is **Be careful**. Otherwise **Checks out**. A line CoinGecko has no figure for is shown as unknown and
+never counts as a pass.
 
-The check is a set of figures, not advice. "Checks out" means none of the nine lines failed.
+The check is a set of figures, not advice. "Checks out" means none of the nine lines failed and at least five passed.
 
 ## How the CoinGecko API is used
 
@@ -105,6 +111,12 @@ in every `/v1/market` and `/v1/check` answer.
   versioned transaction for the wallet's public key. The wallet signs it in the browser. `POST /v1/trade/sol/send`
   relays the signed transaction through a Solana RPC and `GET /v1/trade/sol/status` follows its signature until it
   confirms. The server only relays what it built and never sees a key.
+- **The wallet's balances.** `GET /v1/trade/sol/balances` reads the wallet's SOL and its token accounts (Token and
+  Token-2022) in one `getMultipleAccounts` call. The Sell side of the ticket sizes 25%, 50% and Max from it, and keeps
+  0.01 SOL back for fees when SOL is what is sold.
+- **More than one RPC.** `SOLANA_RPC_URL` takes several addresses separated by commas. When one refuses (rate limit,
+  server error, timeout) the next is tried, and the one that answered goes first for five minutes
+  ([`src/rpc/solana.ts`](src/rpc/solana.ts)).
 - **On-chain reads in the chat.** Token supply and authorities, wallet balances, account and transaction lookups go
   to a Solana RPC ([`src/solana/`](src/solana)).
 
@@ -120,7 +132,9 @@ Poteto shares that engine and nothing else. What was built for Poteto and exists
   [`test/check.test.ts`](test/check.test.ts).
 - **A verdict for every token an answer names**: the CoinGecko tools hand their tokens to the page
   (`tokenChips` in [`src/gecko/index.ts`](src/gecko/index.ts)), which checks each one.
-- **The buy box** tied to the check, with Solana wallet signing ([`public/swap.js`](public/swap.js)).
+- **The trade ticket in the chat**, tied to the check: buy and sell, wallet balances, slippage, Solana wallet signing
+  ([`public/swap.js`](public/swap.js), `solBalances` in [`src/trade/solana.ts`](src/trade/solana.ts)). The chat sets it
+  when a trade is asked for in words.
 - **The whole interface**: [`public/`](public), written from scratch, with its own mascot.
 - **A lean server**: chat, check, swap and market data only. Agents, the marketplace, payments and sign-in are gone.
   Sessions get free asks, with daily caps per network address ([`src/store.ts`](src/store.ts)).
@@ -135,11 +149,11 @@ cp .env.example .env      # add COINGECKO_API_KEY and LLM_API_KEY
 bun run dev               # http://localhost:8811
 ```
 
-Without an LLM key the check, the token card and the buy box still work; the chat answers with an error.
+Without an LLM key the check, the token card and the trade ticket still work; the chat answers with an error.
 Without a CoinGecko key the app falls back to the public endpoints at a low rate limit.
 
 ```bash
-bun test                  # 503 tests
+bun test                  # 507 tests
 bun run typecheck
 docker compose -f deploy/compose.yml up -d --build    # one container on 127.0.0.1:7715
 ```
@@ -153,12 +167,16 @@ docker compose -f deploy/compose.yml up -d --build    # one container on 127.0.0
 | `GET /v1/market/trending`, `/new`, `/token/:mint`, `/pool/:pool/ohlcv`, `/usage` | Market data from CoinGecko. |
 | `GET /v1/suggest?cat=trending\|new\|solana` | Questions written from live data. |
 | `GET /v1/trade/quote`, `POST /v1/trade/sol/build`, `/sol/send`, `GET /v1/trade/sol/status` | The swap. |
+| `GET /v1/trade/sol/balances?owner=&mints=` | SOL and token balances of a wallet, for the Sell side of the ticket. |
 | `POST /v1/share`, `GET /v1/share/:id` | A chat shared by link. |
 
 ## Limits
 
-- Buying needs a Solana wallet extension in the browser. There is no embedded wallet.
-- A signed swap going through on mainnet has not been tested with real funds. Quote, build and the wallet prompt are
-  tested; send and confirm use the same relay as the project this one came from.
+- Trading needs a Solana wallet extension in the browser. There is no embedded wallet.
+- A signed swap going through on mainnet has not been tested with real funds. The quote, the build, the wallet prompt
+  and the balance read are tested against mainnet; send and confirm use the same relay as the project this one came
+  from.
+- The live site reads Solana through free public RPC endpoints, which rate limit. Set `SOLANA_RPC_URL` to a keyed
+  endpoint for steady trading.
 - Sell block is whatever CoinGecko reports and is often unknown.
 - A browser session gets a fixed number of questions. Chats are kept in the browser, not on the server.

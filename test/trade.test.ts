@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { Keypair, PublicKey, SystemProgram, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
 import { fromRaw, toRaw } from "../src/trade/amounts";
-import { _test, pickable, setJupiterFetch, solQuote, solSend } from "../src/trade/solana";
+import { _test, pickable, setJupiterFetch, solBalances, solQuote, solSend } from "../src/trade/solana";
 import { offensiveName } from "../src/tokenNames";
 import { setSolanaFetch } from "../src/rpc/solana";
 
@@ -85,5 +85,70 @@ describe("Solana token picker search", () => {
   it("offensiveName: folds case, spacing and digit swaps; one-g Niger / Nigeria and words that contain a short slur pass", () => {
     for (const s of ["Nigga Bonk", "N I G G A", "n1gg@", "FAG", "faggot coin", "Hitler Inu"]) expect(offensiveName(s)).toBe(true);
     for (const s of ["Bonk", "Niger Delta", "nigeria", "spicy", "raccoon", "Fagin", "Agency"]) expect(offensiveName(s)).toBe(false);
+  });
+});
+
+describe("wallet balances for the ticket", () => {
+  const OWNER = "4azvt8Lo1pDmxhJ5FEJsAGX3fa1FwB51pgeA36ziaj41";
+  const BONK = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  const ATA = new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"), TOKEN = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
+  const ata = (mint: string) => PublicKey.findProgramAddressSync([new PublicKey(OWNER).toBuffer(), TOKEN.toBuffer(), new PublicKey(mint).toBuffer()], ATA)[0].toBase58();
+  const acct = (mint: string, owner: string, amount: string, decimals: number) => ({ lamports: 2039280, data: { program: "spl-token", parsed: { type: "account", info: { mint, owner, tokenAmount: { amount, decimals } } } } });
+  it("one call: SOL from the wallet account, each token from its associated account, nothing held is zero", async () => {
+    _test.held.clear();
+    let asked: string[] = [], method = "";
+    setSolanaFetch(async (_u, init) => {
+      const body = JSON.parse(String(init?.body));
+      method = body.method; asked = body.params[0];
+      const value = asked.map((k: string) => (k === OWNER ? { lamports: 1_234_567_890, data: ["", "base64"] } : k === ata(BONK) ? acct(BONK, OWNER, "200000000", 5) : null));
+      return json({ jsonrpc: "2.0", id: body.id, result: { context: { slot: 1 }, value } });
+    });
+    const b = await solBalances(OWNER, [BONK, USDC, "So11111111111111111111111111111111111111112"]);
+    expect(method).toBe("getMultipleAccounts");
+    expect(asked).toHaveLength(5); // the wallet, then two programs for each of the two mints; wrapped SOL is not asked for
+    expect(asked[1]).toBe(ata(BONK));
+    expect(b.sol).toEqual({ raw: "1234567890", decimals: 9, amount: "1.23456789" });
+    expect(b.tokens[BONK]).toEqual({ raw: "200000000", decimals: 5, amount: "2000" });
+    expect(b.tokens[USDC]).toEqual({ raw: "0", decimals: 0, amount: "0" });
+    expect(Object.keys(b.tokens)).toHaveLength(2);
+  });
+  it("does not count an account of another owner or another mint", async () => {
+    _test.held.clear();
+    setSolanaFetch(async (_u, init) => {
+      const body = JSON.parse(String(init?.body));
+      const value = (body.params[0] as string[]).map((k) => (k === OWNER ? null : k === ata(BONK) ? acct(BONK, "11111111111111111111111111111111", "5", 5) : k === ata(USDC) ? acct(BONK, OWNER, "7", 5) : null));
+      return json({ jsonrpc: "2.0", id: body.id, result: { context: { slot: 1 }, value } });
+    });
+    const b = await solBalances(OWNER, [BONK, USDC]);
+    expect(b.sol.amount).toBe("0"); // a wallet that was never funded has no account
+    expect(b.tokens[BONK].raw).toBe("0");
+    expect(b.tokens[USDC].raw).toBe("0");
+  });
+  it("refuses what is not an address", async () => {
+    await expect(solBalances("nope", [BONK])).rejects.toThrow("wallet must be a Solana address");
+    await expect(solBalances(OWNER, ["nope"])).rejects.toThrow("mints must be Solana mint addresses");
+  });
+});
+
+describe("Solana RPC: the next address when one refuses", () => {
+  const OWNER = "4azvt8Lo1pDmxhJ5FEJsAGX3fa1FwB51pgeA36ziaj41";
+  const ok = (body: any) => json({ jsonrpc: "2.0", id: body.id, result: { context: { slot: 1 }, value: [{ lamports: 5 }] } });
+  it("a refusal moves on, and the address that answered is asked first from then on", async () => {
+    const { resetSolanaEndpoints } = await import("../src/rpc/solana");
+    resetSolanaEndpoints(); _test.held.clear();
+    const was = process.env.SOLANA_RPC_URL;
+    process.env.SOLANA_RPC_URL = "https://one.example, https://two.example";
+    try {
+      const seen: string[] = [];
+      setSolanaFetch(async (u, init) => { seen.push(u); return u.includes("one.") ? json({ error: "busy" }, 429) : ok(JSON.parse(String(init?.body))); });
+      expect((await solBalances(OWNER, [])).sol.raw).toBe("5");
+      expect(seen).toEqual(["https://one.example", "https://two.example"]);
+      _test.held.clear();
+      expect((await solBalances(OWNER, [])).sol.raw).toBe("5");
+      expect(seen.slice(2)).toEqual(["https://two.example"]); // not the refusing one again
+    } finally {
+      if (was === undefined) delete process.env.SOLANA_RPC_URL; else process.env.SOLANA_RPC_URL = was;
+      resetSolanaEndpoints();
+    }
   });
 });

@@ -1,4 +1,4 @@
-// The chat's swap tool: prices a Solana swap through Jupiter and hands the page a card to review and sign. It never executes.
+// The chat's swap tool: prices a buy or a sell on Solana through Jupiter and sets the trade ticket in the chat. It never executes.
 import { ToolInputError, type Tool } from "../types";
 import { TradeError } from "./amounts";
 import { solQuote, solTokens } from "./solana";
@@ -16,7 +16,7 @@ export const swapTool: Tool = {
   name: "swap_quote",
   via: "trade",
   label: "Pricing the swap",
-  description: "Price a swap the person wants to make on Solana (through Jupiter). Tokens by symbol (majors) or mint address; amount in whole tokens of the token paid. Returns the expected output, minimum, price impact and route, and puts a swap card on the page; the person reviews and signs in their own wallet. Nothing is executed.",
+  description: "Price a swap the person wants to make on Solana (through Jupiter). Tokens by symbol (majors) or mint address; amount in whole tokens of the token paid. Returns the expected output, minimum, price impact and route, and sets the trade ticket in the chat; the person reviews and signs in their own wallet. Nothing is executed.",
   parameters: { type: "object", properties: {
     chain: { type: "string", enum: ["solana"] }, tokenIn: { type: "string", description: "Token paid: symbol or mint address" },
     tokenOut: { type: "string", description: "Token received: symbol or mint address" }, amount: { type: "string", description: "Amount of tokenIn, e.g. \"25\"" },
@@ -30,7 +30,7 @@ export const swapTool: Tool = {
       return {
         data: { chain, provider: q.provider, pay: `${q.amountIn} ${q.tokenIn.symbol}`, receive: `${q.amountOut} ${q.tokenOut.symbol}`, minimumReceived: `${q.minAmountOut} ${q.tokenOut.symbol}`,
           priceImpactPct: q.priceImpactPct, route: q.route, feeBps: q.feeBps, slippageBps: q.slippageBps, tokenIn: q.tokenIn.address, tokenOut: q.tokenOut.address,
-          note: "Price only. A swap card is on the page: the person reviews it and signs in their own wallet. Nothing has been executed; do not say it was." },
+          note: "Price only. The trade ticket in the chat is set to this trade: the person reviews it and signs in their own wallet. Nothing has been executed; do not say it was." },
         sources: [],
         summary: `${q.amountIn} ${q.tokenIn.symbol} → ${q.amountOut} ${q.tokenOut.symbol} via ${q.provider}`,
         card,

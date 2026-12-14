@@ -1,9 +1,9 @@
 // Poteto, the page: a home with the tokens trending on CoinGecko in orbit, one chat whose lookups tick in row by row, and
-// a board beside the answer with the token's pre-buy check and a buy box. Chats stay in this browser.
-import { $, esc, store, icon, fmtPrice, fmtUsd, safeUrl, shortId, pctText, B58, QUOTES, USDC, mintOf, tlogo, md } from "./lib.js";
+// a trade ticket in the chat that buys or sells the token, a board beside it with the pre-buy check. Chats stay in this browser.
+import { $, esc, store, icon, fmtPrice, fmtUsd, safeUrl, shortId, pctText, B58, QUOTES, USDC, SOL, mintOf, tlogo, md } from "./lib.js";
 import { vizHtml, mountChart } from "./viz.js";
 import { mountPotato, potato } from "./potato.js";
-import { buyBox } from "./swap.js";
+import { ticketSkeleton, tradeTicket } from "./swap.js";
 
 // ── state ──
 const SESSION = (() => { let s = store.get("poteto_session", null); if (!s) { s = "web:" + crypto.randomUUID(); store.set("poteto_session", s); } return s; })();
@@ -149,11 +149,11 @@ const secs = (ms) => `${(ms / 1000).toFixed(1)}s`;
 function turnEls(question) {
   const q = document.createElement("div"); q.className = "uq"; q.textContent = question;
   const root = document.createElement("div"); root.className = "bot";
-  root.innerHTML = `<span class="av"></span><div class="bbody"><button type="button" class="found" hidden aria-expanded="false"></button><div class="rows"></div><div class="ans" hidden><div class="md"></div></div><div class="follow"></div><div class="acts"></div></div>`;
+  root.innerHTML = `<span class="av"></span><div class="bbody"><div class="tk-slot"></div><button type="button" class="found" hidden aria-expanded="false"></button><div class="rows"></div><div class="ans" hidden><div class="md"></div></div><div class="follow"></div><div class="acts"></div></div>`;
   $("thread").append(q, root);
   const f = (c) => root.querySelector(c);
   const pot = mountPotato(f(".av"), { mini: true });
-  return { question, root, pot, found: f(".found"), rows: f(".rows"), ans: f(".ans"), body: f(".md"), follow: f(".follow"), acts: f(".acts") };
+  return { question, root, pot, tk: f(".tk-slot"), found: f(".found"), rows: f(".rows"), ans: f(".ans"), body: f(".md"), follow: f(".follow"), acts: f(".acts") };
 }
 const setBody = (el, html, drafting = false) => { el.body.innerHTML = html; el.body.classList.toggle("drafting", drafting && !!html); el.ans.hidden = !html; };
 
@@ -173,7 +173,7 @@ function paintAnswer(el, a, turn, { fresh = false } = {}) {
     el.follow.innerHTML = c.options.map((o, i) => `<button type="button" style="--i:${i}" data-q="${i}">${esc(o.label)}</button>`).join("");
     el.follow.onclick = (e) => { const b = e.target.closest("[data-q]"); if (b && !busy) send(c.options[Number(b.dataset.q)].label); };
   } else {
-    const fu = a.followUps ?? [];
+    const fu = (a.followUps ?? []).map((x) => String(x).replace(/\s*\u2014\s*/g, ", ")); // a long dash in a suggestion reads as a comma
     el.follow.innerHTML = fu.map((x, i) => `<button type="button" style="--i:${fresh ? i : 0}" data-q="${i}">${esc(x)}</button>`).join("");
     el.follow.onclick = (e) => { const b = e.target.closest("[data-q]"); if (b && !busy) send(fu[Number(b.dataset.q)]); };
   }
@@ -191,7 +191,7 @@ function paintAnswer(el, a, turn, { fresh = false } = {}) {
 }
 
 // ── the board ──
-let boardTurn = null, boardSeq = 0;
+let boardTurn = null, boardSeq = 0, boardMint = null;
 const LV = { ok: icon("up").replace(/<path[^>]*>/, '<path d="m6 12.5 4 4 8-9"/>'), warn: "!", bad: icon("close"), unknown: "?" };
 /** Tokens the lookups found, from their cards: Solana tokens with a mint, each once. */
 function findsOf(a) {
@@ -246,9 +246,9 @@ async function rateFinds(root, finds) {
 }
 
 /** Show the check for one token on the board: the header and a loading card at once, then the lines as they come. */
-async function focusOn(turn, focus, { swap = null } = {}) {
+async function focusOn(turn, focus) {
   turn.focus = { mint: focus.mint, symbol: focus.symbol ?? null, logo: focus.logo ?? null }; saveThreads();
-  boardTurn = turn;
+  boardTurn = turn; boardMint = focus.mint;
   const seq = ++boardSeq, sec = section("focus");
   const sym = focus.symbol ?? shortId(focus.mint);
   sec.innerHTML = `<div class="card tok"><div class="tok-h">${tlogo(sym, focus.logo, focus.mint)}<div class="tok-n"><b>${esc(sym)}</b><div><button type="button" data-copy="${esc(focus.mint)}" title="Copy the address">${esc(shortId(focus.mint))}${icon("copy")}</button></div></div><div class="tok-p"><b><span class="sk-l" style="width:6rem;height:1.4rem"></span></b></div></div><div class="spark"></div></div>
@@ -260,7 +260,7 @@ async function focusOn(turn, focus, { swap = null } = {}) {
   if (seq !== boardSeq) return;
   if (!j) {
     // CoinGecko lists no pool for it (a wallet, a fresh mint): nothing to check, so nothing is shown
-    sec.innerHTML = ""; turn.focus = null; saveThreads(); syncCols(); return;
+    sec.innerHTML = ""; turn.focus = null; boardMint = null; saveThreads(); syncCols(); return;
   }
   const symbol = j.symbol ?? sym, p = j.pool, v = j.verdict, ch = p?.change24hPct;
   turn.focus = { mint: focus.mint, symbol, logo: j.image ?? focus.logo ?? null }; saveThreads();
@@ -282,12 +282,6 @@ async function focusOn(turn, focus, { swap = null } = {}) {
   setPeek(`${tlogo(symbol, j.image ?? focus.logo, focus.mint)}<span>${esc(v.label)}</span><small>${v.pass}/${total}</small>`, v.level);
   mood(v.level === "ok" ? "happy" : v.level === "bad" ? "worry" : "idle", busy ? 2600 : 3600);
   if (v.level === "ok") for (const pt of Object.values(pots)) pt?.hop();
-  sec.querySelector(".buy")?.remove();
-  if (!QUOTES.has(focus.mint)) {
-    const buy = document.createElement("div"); buy.className = "card buy"; sec.append(buy);
-    const pay = swap?.tokenIn?.address && swap.tokenOut?.address === focus.mint ? { mint: swap.tokenIn.address, symbol: swap.tokenIn.symbol } : { mint: USDC, symbol: "USDC" };
-    buyBox(buy, { out: { mint: focus.mint, symbol, logo: j.image ?? focus.logo }, pay, amount: pay.mint === swap?.tokenIn?.address ? swap.amount : "25", risk: v.level });
-  }
   if (p?.address) {
     const c = await fetch(`/v1/market/pool/${p.address}/ohlcv?tf=hour&aggregate=1&limit=48`).then((x) => x.json()).catch(() => null);
     if (seq !== boardSeq) return;
@@ -298,6 +292,59 @@ async function focusOn(turn, focus, { swap = null } = {}) {
   } else tok.querySelector(".spark")?.remove();
 }
 
+// ── the trade ticket: one on the page, in the bot message of the turn that brought the token up ──
+const elsOf = new WeakMap(); // a turn's elements
+let ticket = null, ticketSeq = 0; // { turn, mint, slot, h, want }
+const SELLS = /\b(sell|selling|dump|cash out|exit|unload|take profits?)\b/i;
+const TRADES = /\b(buy|buying|ape|swap|purchase|sell|selling|dump|cash out|exit|unload|take profits?)\b/i;
+/** What a priced swap, or the wording of the question, asks of the ticket. */
+function ticketWant(mint, swap, side) {
+  const i = swap?.tokenIn?.address, o = swap?.tokenOut?.address, cur = (m) => m === USDC || m === SOL;
+  if (o === mint && i) return cur(i) ? { side: "buy", ccy: i, amount: String(swap.amount) } : { side: "buy" };
+  if (i === mint && o) return { side: "sell", amount: String(swap.amount), ...(cur(o) ? { ccy: o } : {}) };
+  return side ? { side } : null;
+}
+function dropTicket() {
+  ticketSeq++;
+  if (!ticket) return;
+  ticket.h?.destroy(); ticket.slot.innerHTML = ""; ticket = null;
+}
+async function ticketFor(turn, focus, { swap = null, side = null, reveal = false } = {}) {
+  const el = elsOf.get(turn);
+  if (!el || !focus?.mint || QUOTES.has(focus.mint)) return;
+  const want = ticketWant(focus.mint, swap, side);
+  if (ticket && ticket.turn === turn && ticket.mint === focus.mint) {
+    if (want) { if (ticket.h) ticket.h.set(want); else ticket.want = { ...ticket.want, ...want }; }
+    if (reveal) ticket.slot.scrollIntoView({ behavior: "smooth", block: "center" });
+    return;
+  }
+  dropTicket();
+  const seq = ticketSeq, mine = ticket = { turn, mint: focus.mint, slot: el.tk, h: null, want: want ?? {} };
+  el.tk.innerHTML = ticketSkeleton();
+  if (reveal) el.tk.scrollIntoView({ behavior: "smooth", block: "center" });
+  const j = await checkOf(focus.mint);
+  if (seq !== ticketSeq) return;
+  if (!j) return dropTicket(); // CoinGecko lists no pool for it: nothing was checked, so nothing is traded here
+  const saved = turn.tk?.mint === focus.mint ? turn.tk : {}, w = mine.want, p = j.pool, v = j.verdict;
+  mine.h = tradeTicket(el.tk, {
+    token: { mint: focus.mint, symbol: j.symbol ?? focus.symbol ?? shortId(focus.mint), name: j.name, logo: j.image ?? focus.logo ?? null, priceUsd: p?.priceUsd ?? null, change24hPct: p?.change24hPct ?? null },
+    verdict: { level: v.level, label: v.label, pass: v.pass, total: j.lines.length },
+    side: w.side ?? saved.side ?? "buy", ccy: w.ccy ?? saved.ccy ?? USDC,
+    amount: w.amount ?? (w.side && w.side !== saved.side ? null : saved.amount ?? null),
+    onChange: (st) => { turn.tk = { mint: focus.mint, ...st }; saveThreads(); },
+    onVerdict: () => showCheck(turn, { mint: focus.mint, symbol: j.symbol ?? focus.symbol, logo: j.image ?? focus.logo }),
+    onDone: () => { mood("happy", 4200); for (const pt of Object.values(pots)) pt?.hop(); },
+  });
+}
+/** The ticket's verdict was pressed: bring that token's check into view. */
+function showCheck(turn, focus) {
+  const chk = boardMint === focus.mint ? $("board").querySelector(".chk") : null;
+  if (!chk) focusOn(boardTurn ?? turn, focus);
+  else { chk.classList.remove("pulse"); void chk.offsetWidth; chk.classList.add("pulse"); }
+  if (scrollBox() === $("scroller")) $("board").scrollTo({ top: 0, behavior: "smooth" });
+  else $("board").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
 /** The rest of the board once the answer is in: tokens the lookups found, charts and tables, sources. */
 function paintBoard(turn) {
   boardTurn = turn;
@@ -305,7 +352,11 @@ function paintBoard(turn) {
   const fs = section("finds");
   const showFinds = finds.length >= 2 || (finds.length === 1 && !turn.focus);
   fs.innerHTML = showFinds ? `<div class="card finds"><div class="finds-h">${TICK}<b>Found ${finds.length} token${finds.length === 1 ? "" : "s"}</b></div>${finds.map((f, i) => `<button type="button" class="find${turn.focus?.mint === f.mint ? " on" : ""}" style="--i:${i}" data-mint="${esc(f.mint)}" data-n="${i}">${tlogo(f.symbol, f.logo, f.mint)}<span><b>${esc(f.symbol)}</b><small>${f.name && f.name !== f.symbol ? esc(f.name) : esc(shortId(f.mint))}</small></span><span class="fp"><b>${fmtPrice(f.price)}</b>${f.change != null ? `<small class="${f.change >= 0 ? "up" : "down"}">${pctText(f.change)}</small>` : ""}</span><span class="vb wait">0/0</span></button>`).join("")}</div>` : "";
-  fs.onclick = (e) => { const b = e.target.closest(".find"); if (b) focusOn(turn, finds[Number(b.dataset.n)]); };
+  fs.onclick = (e) => {
+    const b = e.target.closest(".find"); if (!b) return;
+    const f = finds[Number(b.dataset.n)];
+    focusOn(turn, f); ticketFor(turn, f, { reveal: scrollBox() === $("scroller") });
+  };
   if (showFinds) rateFinds(fs, finds);
   if (showFinds && !turn.focus) setPeek(`<span style="padding-left:.5rem">Found ${finds.length} tokens</span>`);
   const vs = section("viz");
@@ -318,12 +369,17 @@ function paintBoard(turn) {
   ss.innerHTML = srcs.length ? `<div class="card box"><h4>${srcs.length} source${srcs.length === 1 ? "" : "s"}</h4><div class="srcs">${srcs.map((s) => (safeUrl(s.url) ? `<a class="src" href="${esc(s.url)}" target="_blank" rel="noopener">${icon("link")}<span>${esc(s.label)}</span></a>` : `<span class="src"><span>${esc(s.label)}</span></span>`)).join("")}</div></div>` : "";
   syncCols();
 }
-function clearBoard() { $("board").innerHTML = ""; boardSeq++; boardTurn = null; setPeek(""); for (const id of ["focus", "finds", "viz", "src"]) section(id); syncCols(); }
-/** The token a finished turn is about, when the question did not name one: the swap it priced, else the only token found. */
+function clearBoard() { $("board").innerHTML = ""; boardSeq++; boardTurn = null; boardMint = null; setPeek(""); for (const id of ["focus", "finds", "viz", "src"]) section(id); syncCols(); }
+/** The token a finished turn is about, when the question did not name one: the one a priced swap buys or sells, else the
+ *  only token found. */
 function focusFromAnswer(turn) {
   const a = turn.a; if (!a) return null;
-  const sw = (a.swaps ?? []).find((s) => s?.tokenOut?.address && !QUOTES.has(s.tokenOut.address));
-  if (sw) return { focus: { mint: sw.tokenOut.address, symbol: sw.tokenOut.symbol, logo: sw.tokenOut.logoURI }, swap: sw };
+  const major = (m) => QUOTES.has(m) || m === SOL;
+  for (const sw of a.swaps ?? []) {
+    const i = sw?.tokenIn, o = sw?.tokenOut; if (!i?.address || !o?.address) continue;
+    const t = !major(o.address) ? o : !major(i.address) ? i : o.address === SOL ? o : i.address === SOL ? i : null;
+    if (t) return { focus: { mint: t.address, symbol: t.symbol, logo: t.logoURI }, swap: sw };
+  }
   const finds = findsOf(a);
   return finds.length === 1 ? { focus: finds[0] } : null;
 }
@@ -335,7 +391,7 @@ async function send(question) {
   busy = true; document.body.classList.add("busy"); for (const f of ["askHome", "askChat"]) $(f).classList.add("busy");
   if (!current) {
     const t = { id: crypto.randomUUID(), title: question.length > 64 ? `${question.slice(0, 62)}…` : question, at: Date.now(), turns: [] };
-    threads.unshift(t); current = t.id; $("thread").innerHTML = ""; clearBoard();
+    threads.unshift(t); current = t.id; dropTicket(); $("thread").innerHTML = ""; clearBoard();
   }
   const th = thread();
   const history = th.turns.filter((x) => x.a).slice(-3).flatMap((x) => [{ role: "user", content: x.q }, { role: "assistant", content: x.a.historyText ?? x.a.text }]);
@@ -343,12 +399,15 @@ async function send(question) {
   th.turns.push(turn); th.at = Date.now(); saveThreads();
   showChat(); setShare();
   const el = turnEls(question);
+  elsOf.set(turn, el);
   mood("think"); el.pot.mood("think");
   // the token named in the question is checked at once, beside the chat
   const named = mintsIn(question)[0];
   const before = th.turns[th.turns.length - 2]?.focus ?? null;
   if (named || !before) clearBoard();
-  if (named) focusOn(turn, { mint: named });
+  const sells = SELLS.test(question);
+  // the ticket lands with the check, above the research
+  if (named) { focusOn(turn, { mint: named }); ticketFor(turn, { mint: named }, { side: sells ? "sell" : null }); }
   const t0 = Date.now(), live = new Map();
   const pend = document.createElement("div"); pend.className = "row run";
   pend.innerHTML = `<span class="spin"></span><span class="lbl">Thinking</span><span class="secs">0.0s</span>`;
@@ -394,14 +453,15 @@ async function send(question) {
             ? { text: e.text, historyText: e.historyText, clarify: e.clarify, steps: e.steps ?? [], elapsedMs: e.elapsedMs, sources: [], cards: [] }
             : { text: e.text, sources: e.sources ?? [], steps: e.steps ?? [], elapsedMs: e.elapsedMs, swaps: e.swaps ?? [], viz: e.viz ?? [], followUps: e.followUps ?? [], cards, assets: e.assets ?? [] };
           paintAnswer(el, turn.a, turn, { fresh: true });
-          const sw = (turn.a.swaps ?? [])[0];
-          if (turn.focus) { if (sw?.tokenOut?.address === turn.focus.mint && (sw.tokenIn?.address !== USDC || String(sw.amount) !== "25")) focusOn(turn, turn.focus, { swap: sw }); }
-          else {
+          if (turn.focus) {
+            const m = turn.focus.mint, sw = (turn.a.swaps ?? []).find((x) => x?.tokenOut?.address === m || x?.tokenIn?.address === m);
+            if (sw) ticketFor(turn, turn.focus, { swap: sw });
+          } else {
             // no token named: the swap it priced or the one token it found; a list clears the card; else the chat is still about the same token
             const f = focusFromAnswer(turn);
-            if (f) focusOn(turn, f.focus, { swap: f.swap });
-            else if (findsOf(turn.a).length >= 2) { section("focus").innerHTML = ""; boardSeq++; setPeek(""); }
-            else if (before) turn.focus = before;
+            if (f) { focusOn(turn, f.focus); ticketFor(turn, f.focus, { swap: f.swap, side: sells ? "sell" : null }); }
+            else if (findsOf(turn.a).length >= 2) { section("focus").innerHTML = ""; boardSeq++; boardMint = null; setPeek(""); }
+            else if (before) { turn.focus = before; if (TRADES.test(question)) ticketFor(turn, before, { side: sells ? "sell" : "buy" }); }
           }
           paintBoard(turn); asks(e.session);
         } else if (ev === "error") {
@@ -426,14 +486,22 @@ async function send(question) {
 const ago = (ms) => { const s = (Date.now() - ms) / 1000; return s < 60 ? "just now" : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : new Date(ms).toLocaleDateString(); };
 function openThread(id) {
   const t = threads.find((x) => x.id === id); if (!t) return;
-  current = id; $("thread").innerHTML = ""; clearBoard();
+  current = id; dropTicket(); $("thread").innerHTML = ""; clearBoard();
   showChat(); $("home").hidden = true;
   for (const turn of t.turns) {
     const el = turnEls(turn.q);
+    elsOf.set(turn, el);
     if (turn.a) paintAnswer(el, turn.a, turn); else setBody(el, `<p class="err">${esc(turn.err ?? "No answer.")}</p>`);
   }
   const last = [...t.turns].reverse().find((x) => x.a);
-  if (last) { if (last.focus) focusOn(last, last.focus, { swap: (last.a.swaps ?? [])[0] }); paintBoard(last); }
+  if (last) {
+    if (last.focus) {
+      focusOn(last, last.focus);
+      // the ticket goes back where it was: the last turn that held one for this token
+      ticketFor([...t.turns].reverse().find((x) => x.a && x.tk?.mint === last.focus.mint) ?? last, last.focus);
+    }
+    paintBoard(last);
+  }
   setShare();
   requestAnimationFrame(() => { scrollBox().scrollTop = scrollBox().scrollHeight; });
 }
@@ -465,7 +533,8 @@ async function share() {
 async function openShared(id) {
   const j = await fetch(`/v1/share/${id}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   if (!j?.turns?.length) return toast("That shared chat is gone");
-  const t = { id: crypto.randomUUID(), title: j.title, at: Date.now(), turns: j.turns.map((x) => ({ q: x.q, a: { ...x.a, cards: [], swaps: [] }, focus: mintsIn(x.q)[0] ? { mint: mintsIn(x.q)[0] } : null })) };
+  let carry = null; // a follow-up keeps the token the chat was about
+  const t = { id: crypto.randomUUID(), title: j.title, at: Date.now(), turns: j.turns.map((x) => { const m = mintsIn(x.q)[0]; if (m) carry = { mint: m }; return { q: x.q, a: { ...x.a, cards: [], swaps: [] }, focus: carry }; }) };
   threads.unshift(t); saveThreads(); history.replaceState(null, "", "/"); openThread(t.id);
 }
 

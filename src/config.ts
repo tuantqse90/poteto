@@ -13,7 +13,9 @@ export const config = {
   publicUrl: () => env("PUBLIC_URL", "http://localhost:8811").replace(/\/+$/, ""),
   port: () => num("PORT", 8811),
   /** Solana mainnet RPC for chain reads and for relaying a swap the person signed. */
-  solanaRpcUrl: () => env("SOLANA_RPC_URL", "https://api.mainnet-beta.solana.com"),
+  /** One address, or several separated by commas: the next one is tried when one refuses or times out. */
+  solanaRpcUrls: () => env("SOLANA_RPC_URL", "https://api.mainnet-beta.solana.com,https://solana-rpc.publicnode.com").split(",").map((u) => u.trim()).filter(Boolean),
+  solanaRpcUrl: () => config.solanaRpcUrls()[0] ?? "https://api.mainnet-beta.solana.com",
   llmKey: () => env("LLM_API_KEY"),
   llmBaseUrl: () => env("LLM_BASE_URL", "https://api.deepseek.com"),
   llmModel: () => env("LLM_MODEL", "deepseek-flash"),

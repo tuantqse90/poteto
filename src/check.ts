@@ -71,11 +71,12 @@ export function checkLines(rows: PoolRow[], info: TokenInfo | null, now = Date.n
 }
 
 /** Counted from the lines: a reported sell block or two failed lines is high risk; one failed line or three warnings is a
- *  caution; otherwise the checks came back clean. Nothing known at all is a caution, never clean. */
+ *  caution; and so is a check where fewer than half the lines pass, because too little is known to call it clean.
+ *  Otherwise the checks came back clean. */
 export function verdictOf(lines: CheckLine[]): Verdict {
   const n = (l: Level) => lines.filter((x) => x.level === l).length;
   const pass = n("ok"), warn = n("warn"), fail = n("bad"), unknown = n("unknown");
   const honeypot = lines.some((x) => x.id === "honeypot" && x.level === "bad");
-  const level = honeypot || fail >= 2 ? "bad" : fail === 1 || warn >= 3 || pass === 0 ? "warn" : "ok";
+  const level = honeypot || fail >= 2 ? "bad" : fail === 1 || warn >= 3 || pass * 2 < lines.length ? "warn" : "ok";
   return { level, label: level === "bad" ? "High risk" : level === "warn" ? "Be careful" : "Checks out", pass, warn, fail, unknown };
 }
